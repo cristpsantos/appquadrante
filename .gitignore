@@ -1,0 +1,16 @@
+# Backend
+quadrante-api/target/
+quadrante-api/.env
+quadrante-api/.idea/
+
+# Frontend
+quadrante-frontend/node_modules/
+quadrante-frontend/dist/
+quadrante-frontend/build/
+quadrante-frontend/.env
+quadrante-frontend/.env.local
+
+# Geral
+.DS_Store
+Thumbs.db
+.vscode/

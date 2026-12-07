@@ -1,0 +1,50 @@
+
+from sqlalchemy import (
+    BigInteger,
+    DateTime,
+    Identity,
+    ForeignKey,
+    func
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.base import Base
+
+
+class CoordenacaoEquipe(Base):
+    __tablename__ = "coordenacoes_equipes"
+
+    id: Mapped[int] = mapped_column(
+        BigInteger,
+        Identity(always=True),
+        primary_key=True
+    )
+
+    equipe_encontro_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("equipes_encontro.id"),
+        nullable=False
+    )
+
+    pessoa_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("pessoas.id"),
+        nullable=True
+    )
+
+    vinculo_conjugal_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("vinculos_conjugais.id"),
+        nullable=True
+    )
+
+    created_at: Mapped[DateTime] = mapped_column(
+        DateTime,
+        server_default=func.current_timestamp()
+    )
+
+    updated_at: Mapped[DateTime] = mapped_column(
+        DateTime,
+        server_default=func.current_timestamp(),
+        onupdate=func.current_timestamp()
+    )
