@@ -1,3 +1,4 @@
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
@@ -5,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from app.database import get_db
 from app.models import (
     Inscricao,
+    AlocacaoEquipe,
     Encontro,
     EquipeEncontro,
     Pessoa,
@@ -22,7 +24,7 @@ router = APIRouter(
 )
 
 
-# CADASTRAR inscrição
+# CADASTRAR inscrição e criar alocação automaticamente
 @router.post("/", response_model=InscricaoResponse, status_code=201)
 def criar_inscricao(
     dados: InscricaoCreate,
@@ -33,10 +35,16 @@ def criar_inscricao(
     ).first()
 
     if not encontro:
-        raise HTTPException(status_code=404, detail="Encontro não encontrado")
+        raise HTTPException(
+            status_code=404,
+            detail="Encontro não encontrado"
+        )
 
     if not encontro.inscricoes_abertas:
-        raise HTTPException(status_code=400, detail="Inscrições encerradas")
+        raise HTTPException(
+            status_code=400,
+            detail="Inscrições encerradas"
+        )
 
     equipe = db.query(EquipeEncontro).filter(
         EquipeEncontro.id == dados.equipe_encontro_id,
@@ -63,7 +71,10 @@ def criar_inscricao(
         ).first()
 
         if not pessoa:
-            raise HTTPException(status_code=404, detail="Pessoa não encontrada")
+            raise HTTPException(
+                status_code=404,
+                detail="Pessoa não encontrada"
+            )
 
         # Verifica inscrição individual duplicada
         existente = db.query(Inscricao).filter(
@@ -79,7 +90,7 @@ def criar_inscricao(
 
         # Verifica se a pessoa já está inscrita como parte de um casal
         vinculo = db.query(VinculoConjugal).filter(
-            VinculoConjugal.ativo == True,
+            VinculoConjugal.ativo.is_(True),
             (
                 (VinculoConjugal.pessoa_feminina_id == dados.pessoa_id) |
                 (VinculoConjugal.pessoa_masculina_id == dados.pessoa_id)
@@ -109,7 +120,7 @@ def criar_inscricao(
 
         vinculo = db.query(VinculoConjugal).filter(
             VinculoConjugal.id == dados.vinculo_conjugal_id,
-            VinculoConjugal.ativo == True
+            VinculoConjugal.ativo.is_(True)
         ).first()
 
         if not vinculo:
@@ -145,18 +156,38 @@ def criar_inscricao(
                 detail="Um dos integrantes deste casal já possui inscrição individual"
             )
 
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail="Tipo de participação inválido"
+        )
+
+    # CRIAR A INSCRIÇÃO
     nova_inscricao = Inscricao(**dados.model_dump())
 
     db.add(nova_inscricao)
 
+    # CRIAR A ALOCAÇÃO AUTOMATICAMENTE
+    nova_alocacao = AlocacaoEquipe(
+        equipe_encontro_id=dados.equipe_encontro_id,
+        tipo_alocacao=dados.tipo_participacao,
+        pessoa_id=dados.pessoa_id,
+        vinculo_conjugal_id=dados.vinculo_conjugal_id
+    )
+
+    db.add(nova_alocacao)
+
+    # SALVAR AS DUAS OPERAÇÕES NA MESMA TRANSAÇÃO
     try:
         db.commit()
         db.refresh(nova_inscricao)
+
     except IntegrityError:
         db.rollback()
+
         raise HTTPException(
             status_code=409,
-            detail="Não foi possível cadastrar: existe uma inscrição duplicada ou um vínculo inválido"
+            detail="Não foi possível concluir a inscrição e sua alocação. Verifique se já existe um registro ou se os dados violam uma restrição do banco."
         )
 
     return nova_inscricao
@@ -189,12 +220,15 @@ def buscar_inscricao(
     ).first()
 
     if not inscricao:
-        raise HTTPException(status_code=404, detail="Inscrição não encontrada")
+        raise HTTPException(
+            status_code=404,
+            detail="Inscrição não encontrada"
+        )
 
     return inscricao
 
 
-# ATUALIZAR equipe da inscrição
+# ATUALIZAR equipe de preferência da inscrição
 @router.patch("/{inscricao_id}", response_model=InscricaoResponse)
 def atualizar_inscricao(
     inscricao_id: int,
@@ -206,14 +240,20 @@ def atualizar_inscricao(
     ).first()
 
     if not inscricao:
-        raise HTTPException(status_code=404, detail="Inscrição não encontrada")
+        raise HTTPException(
+            status_code=404,
+            detail="Inscrição não encontrada"
+        )
 
     encontro = db.query(Encontro).filter(
         Encontro.id == inscricao.encontro_id
     ).first()
 
     if not encontro.inscricoes_abertas:
-        raise HTTPException(status_code=400, detail="Inscrições encerradas")
+        raise HTTPException(
+            status_code=400,
+            detail="Inscrições encerradas"
+        )
 
     alteracoes = dados.model_dump(
         exclude_unset=True,
@@ -235,8 +275,16 @@ def atualizar_inscricao(
     for campo, valor in alteracoes.items():
         setattr(inscricao, campo, valor)
 
-    db.commit()
-    db.refresh(inscricao)
+    try:
+        db.commit()
+        db.refresh(inscricao)
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Não foi possível atualizar a inscrição"
+        )
 
     return inscricao
 
@@ -252,24 +300,56 @@ def excluir_inscricao(
     ).first()
 
     if not inscricao:
-        raise HTTPException(status_code=404, detail="Inscrição não encontrada")
+        raise HTTPException(
+            status_code=404,
+            detail="Inscrição não encontrada"
+        )
 
     encontro = db.query(Encontro).filter(
         Encontro.id == inscricao.encontro_id
     ).first()
 
     if not encontro.inscricoes_abertas:
-        raise HTTPException(status_code=400, detail="Inscrições encerradas")
+        raise HTTPException(
+            status_code=400,
+            detail="Inscrições encerradas"
+        )
+
+    # Localiza a alocação correspondente, mesmo que a equipe
+    # tenha sido alterada posteriormente pela administração.
+    consulta_alocacao = db.query(AlocacaoEquipe).join(
+        EquipeEncontro,
+        AlocacaoEquipe.equipe_encontro_id == EquipeEncontro.id
+    ).filter(
+        EquipeEncontro.encontro_id == inscricao.encontro_id
+    )
+
+    if inscricao.tipo_participacao == "Individual":
+        consulta_alocacao = consulta_alocacao.filter(
+            AlocacaoEquipe.pessoa_id == inscricao.pessoa_id
+        )
+    else:
+        consulta_alocacao = consulta_alocacao.filter(
+            AlocacaoEquipe.vinculo_conjugal_id == inscricao.vinculo_conjugal_id
+        )
+
+    alocacoes = consulta_alocacao.all()
+
+    for alocacao in alocacoes:
+        db.delete(alocacao)
 
     db.delete(inscricao)
 
     try:
         db.commit()
+
     except IntegrityError:
         db.rollback()
         raise HTTPException(
             status_code=409,
-            detail="Não é possível excluir: existem registros vinculados à inscrição"
+            detail="Não é possível excluir: existem registros vinculados à inscrição ou à alocação"
         )
 
-    return {"mensagem": "Inscrição excluída com sucesso"}
+    return {
+        "mensagem": "Inscrição e alocação excluídas com sucesso"
+    }
