@@ -151,3 +151,18 @@
     font-size: 21px;
   }
 }
+
+/* Espaçamento do formulário de login administrativo */
+.admin-login form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.admin-login form .field {
+  margin-bottom: 0;
+}
+
+.admin-login form button {
+  margin-top: 6px;
+}
