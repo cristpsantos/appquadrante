@@ -14,3 +14,8 @@ quadrante-frontend/.env.local
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Docker Compose
+/.env
+/.env.*
+!/.env.example

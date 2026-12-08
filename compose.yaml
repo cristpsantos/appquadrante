@@ -1,0 +1,39 @@
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: quadrante-db
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - quadrante-dados:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  quadrante-api:
+    build:
+      context: ./quadrante-api
+    container_name: quadrante-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./quadrante-frontend
+    container_name: quadrante-frontend
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    depends_on:
+      - quadrante-api
+
+volumes:
+  quadrante-dados:
+
