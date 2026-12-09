@@ -13,7 +13,10 @@ from app.routers import (
     coordenacoes_equipes
 )
 
-app = FastAPI(title="API QUADRANTE")
+app = FastAPI(
+    title="API QUADRANTE",
+    root_path="/api"
+)
 
 # Permite a comunicação com o frontend React
 app.add_middleware(
