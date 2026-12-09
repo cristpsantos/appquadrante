@@ -12,6 +12,7 @@ class EncontroUpdate(BaseModel):
     nome: str | None = Field(default=None, min_length=3, max_length=150)
     numero_edicao: int | None = Field(default=None, gt=0)
     ano: int | None = Field(default=None, gt=2000)
+    inscricoes_abertas: bool | None = None
 
 
 class EncontroResponse(BaseModel):
