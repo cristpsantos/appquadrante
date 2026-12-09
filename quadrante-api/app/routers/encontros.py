@@ -19,7 +19,8 @@ def criar_encontro(
     encontro = Encontro(
         nome=dados.nome,
         numero_edicao=dados.numero_edicao,
-        ano=dados.ano
+        ano=dados.ano,
+        inscricoes_abertas=dados.inscricoes_abertas
     )
 
     db.add(encontro)

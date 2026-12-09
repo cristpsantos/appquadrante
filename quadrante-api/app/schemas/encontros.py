@@ -6,7 +6,7 @@ class EncontroCreate(BaseModel):
     nome: str = Field(min_length=3, max_length=150)
     numero_edicao: int = Field(gt=0)
     ano: int = Field(gt=2000)
-
+    inscricoes_abertas: bool = False
 
 class EncontroUpdate(BaseModel):
     nome: str | None = Field(default=None, min_length=3, max_length=150)
