@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
@@ -65,6 +64,27 @@ function CampoPessoa({ dados, setDados }) {
   );
 }
 
+function DadosConferencia({ titulo, pessoa }) {
+  if (!pessoa) return null;
+
+  return (
+    <div className="registration-person-card" style={{
+      background: '#ffffff', border: '1px solid #cbd5cf', borderRadius: 12,
+      padding: 18, display: 'grid', gap: 9, color: '#183326'
+    }}>
+      <h3 style={{ margin: 0, fontSize: 19 }}>{titulo}</h3>
+      <div style={{ fontSize: 18, fontWeight: 700 }}>{pessoa.nome_completo}</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10, fontSize: 16 }}>
+        <div><strong>CPF:</strong> {formatarCpf(pessoa.cpf || '')}</div>
+        <div><strong>Nascimento:</strong> {pessoa.data_nascimento || 'Não informado'}</div>
+        <div><strong>Celular:</strong> {pessoa.celular || 'Não informado'}</div>
+        <div><strong>Profissão:</strong> {pessoa.profissao || 'Não informada'}</div>
+        <div><strong>Nome para crachá:</strong> {pessoa.nome_cracha || 'Não informado'}</div>
+      </div>
+    </div>
+  );
+}
+
 function ModalConfirmacao({ dados, fechar }) {
   if (!dados) return null;
 
@@ -84,11 +104,11 @@ function ModalConfirmacao({ dados, fechar }) {
         </div>
 
         <h2 id="titulo-confirmacao">
-          Inscrição realizada com sucesso!
+          {dados.atualizada ? 'Inscrição atualizada com sucesso!' : 'Inscrição realizada com sucesso!'}
         </h2>
 
         <p className="success-modal-intro">
-          Sua inscrição foi confirmada e registrada.
+          {dados.atualizada ? 'As alterações foram salvas na inscrição existente.' : 'Sua inscrição foi confirmada e registrada.'}
         </p>
 
         <div className="success-modal-details">
@@ -111,7 +131,7 @@ function ModalConfirmacao({ dados, fechar }) {
         </div>
 
         <p className="success-modal-reminder">
-          Sua inscrição já foi realizada com sucesso!
+          {dados.atualizada ? 'Os dados da inscrição foram atualizados.' : 'Sua inscrição já foi realizada com sucesso!'}
         </p>
 
         <button
@@ -160,6 +180,8 @@ export default function Publico() {
   const [confirmacao, setConfirmacao] = useState(null);
   const [buscando, setBuscando] = useState(false);
   const [salvando, setSalvando] = useState(false);
+  const [inscricaoExistente, setInscricaoExistente] = useState(null);
+  const [editandoInscricao, setEditandoInscricao] = useState(false);
 
   const opcoesEquipe = useMemo(() => equipes, [equipes]);
 
@@ -237,6 +259,8 @@ export default function Publico() {
     setMensagem('');
     setPessoa(null);
     setNovo(false);
+    setInscricaoExistente(null);
+    setEditandoInscricao(false);
     limparDadosConjuge();
 
     try {
@@ -277,6 +301,39 @@ export default function Publico() {
         if (erroVinculo.response?.status !== 404) {
           throw erroVinculo;
         }
+      }
+
+      // Procura inscrição nesta edição usando o CPF de qualquer cônjuge.
+      try {
+        const { data: existente } = await api.get(
+          `/inscricoes/por-cpf/${numero}`,
+          { params: { encontro_id: encontro.id } }
+        );
+
+        setInscricaoExistente(existente);
+        setTipo(existente.inscricao.tipo_participacao);
+        setEquipeId(String(existente.inscricao.equipe_encontro_id));
+        setPessoa(existente.titular);
+        setDados(existente.titular);
+        setNovo(false);
+
+        if (existente.inscricao.tipo_participacao === 'Casal' && existente.conjuge) {
+          setConjuge(existente.conjuge);
+          setDadosConjuge(existente.conjuge);
+          setCpfConjuge(existente.conjuge.cpf);
+          setVinculo(existente.vinculo);
+          setNovoConjuge(false);
+        }
+
+        const nomeEquipe = existente.equipe?.nome_no_encontro || 'equipe atual';
+        const nomes = existente.conjuge
+          ? `${existente.titular.nome_completo} e ${existente.conjuge.nome_completo}`
+          : existente.titular.nome_completo;
+        setMensagem('');
+      } catch (erroInscricao) {
+        if (erroInscricao.response?.status !== 404) throw erroInscricao;
+        setInscricaoExistente(null);
+        setEditandoInscricao(false);
       }
 
     } catch (e) {
@@ -348,15 +405,21 @@ export default function Publico() {
   }
 
   async function salvarPessoa(form, existente, numeroCpf) {
-    if (existente) return existente;
-
     const payload = {
       ...form,
       cpf: somenteNumeros(numeroCpf || form.cpf)
     };
 
-    const { data } = await api.post('/pessoas', payload);
+    if (existente) {
+      const { cpf: cpfOriginal, ...dadosAtualizaveis } = payload;
+      const { data } = await api.patch(
+        `/pessoas/${somenteNumeros(existente.cpf)}`,
+        dadosAtualizaveis
+      );
+      return data;
+    }
 
+    const { data } = await api.post('/pessoas', payload);
     return data;
   }
 
@@ -451,15 +514,22 @@ export default function Publico() {
         item => Number(item.id) === Number(equipeId)
       );
 
-      await api.post('/inscricoes/', {
-        encontro_id: Number(encontro.id),
-        equipe_encontro_id: Number(equipeId),
-        tipo_participacao: tipo,
-        pessoa_id: tipo === 'Individual' ? titular.id : null,
-        vinculo_conjugal_id: tipo === 'Casal' ? vinculoId : null
-      });
+      if (inscricaoExistente) {
+        await api.patch(`/inscricoes/${inscricaoExistente.inscricao.id}`, {
+          equipe_encontro_id: Number(equipeId)
+        });
+      } else {
+        await api.post('/inscricoes/', {
+          encontro_id: Number(encontro.id),
+          equipe_encontro_id: Number(equipeId),
+          tipo_participacao: tipo,
+          pessoa_id: tipo === 'Individual' ? titular.id : null,
+          vinculo_conjugal_id: tipo === 'Casal' ? vinculoId : null
+        });
+      }
 
       setConfirmacao({
+        atualizada: Boolean(inscricaoExistente),
         encontro: `${encontro.nome} · ${encontro.ano}`,
         participantes: nomeParticipantes,
         equipe: equipeEscolhida?.nome_no_encontro || 'Equipe selecionada'
@@ -467,6 +537,8 @@ export default function Publico() {
 
       setPessoa(null);
       setNovo(false);
+      setInscricaoExistente(null);
+      setEditandoInscricao(false);
       setConjuge(null);
       setNovoConjuge(false);
       setVinculo(null);
@@ -546,6 +618,8 @@ export default function Publico() {
                   setCpf(somenteNumeros(e.target.value));
                   setPessoa(null);
                   setNovo(false);
+                  setInscricaoExistente(null);
+                  setEditandoInscricao(false);
                   setMensagem('');
                   setErro('');
                   limparDadosConjuge();
@@ -565,6 +639,55 @@ export default function Publico() {
             </button>
           </div>
 
+          {inscricaoExistente && !editandoInscricao ? (
+            <div style={{
+              marginTop: 22, padding: 22, border: '3px solid #27834b',
+              borderRadius: 16, background: '#edf8f0', color: '#173b27',
+              display: 'grid', gap: 18
+            }} role="status" aria-live="polite">
+              <div style={{ textAlign: 'center', display: 'grid', gap: 8 }}>
+                <CheckCircle2 size={58} color="#218344" style={{ margin: '0 auto' }} />
+                <h2 style={{ margin: 0, fontSize: 27, lineHeight: 1.2 }}>
+                  VOCÊ JÁ ESTÁ CADASTRADO(A) NESTE ENCONTRO!
+                </h2>
+                <p style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>
+                  {encontro.nome} · {encontro.ano}
+                </p>
+                <p style={{ margin: 0, fontSize: 17 }}>
+                  Sua inscrição já está confirmada. Confira os dados abaixo.
+                </p>
+              </div>
+
+              <DadosConferencia titulo="PARTICIPANTE" pessoa={inscricaoExistente.titular} />
+              {inscricaoExistente.conjuge && (
+                <DadosConferencia titulo="CÔNJUGE" pessoa={inscricaoExistente.conjuge} />
+              )}
+
+              <div style={{ background: '#ffffff', border: '1px solid #cbd5cf', borderRadius: 12, padding: 18, textAlign: 'center' }}>
+                <div style={{ fontSize: 16, fontWeight: 700 }}>EQUIPE DA INSCRIÇÃO</div>
+                <div style={{ fontSize: 25, fontWeight: 800, marginTop: 5 }}>
+                  {inscricaoExistente.equipe?.nome_no_encontro || 'Equipe não identificada'}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="button primary submit-button"
+                style={{ minHeight: 58, fontSize: 19, fontWeight: 800, whiteSpace: 'normal' }}
+                onClick={() => {
+                  setEditandoInscricao(true);
+                  setNovo(true);
+                  if (inscricaoExistente.conjuge) setNovoConjuge(true);
+                }}
+              >
+                ALTERAR OU CORRIGIR ALGUMA INFORMAÇÃO
+              </button>
+              <p style={{ margin: 0, textAlign: 'center', fontSize: 16, lineHeight: 1.45 }}>
+                Se todos os dados estiverem corretos, não precisa fazer mais nada. Sua inscrição já está confirmada!
+              </p>
+            </div>
+          ) : (
+            <>
           {pessoa && (
             <div className="person-found">
               <CheckCircle2 />
@@ -587,13 +710,10 @@ export default function Publico() {
             </>
           )}
 
-          {pessoa && (
+          {pessoa && !inscricaoExistente && (
             <div className="person-summary">
               <strong>{pessoa.nome_completo}</strong>
-              <span>
-                {pessoa.celular} · {pessoa.profissao}
-              </span>
-
+              <span>{pessoa.celular} · {pessoa.profissao}</span>
               <button
                 type="button"
                 className="text-button"
@@ -629,6 +749,7 @@ export default function Publico() {
                   : 'choice'
               }
               onClick={() => setTipo('Individual')}
+              disabled={Boolean(inscricaoExistente)}
             >
               <UserRound />
               <strong>Individual</strong>
@@ -643,6 +764,7 @@ export default function Publico() {
                   : 'choice'
               }
               onClick={() => setTipo('Casal')}
+              disabled={Boolean(inscricaoExistente)}
             >
               <HeartHandshake />
               <strong>Casal</strong>
@@ -770,6 +892,23 @@ export default function Publico() {
             </select>
           </label>
 
+          {inscricaoExistente && editandoInscricao && (
+            <button
+              type="button"
+              className="button secondary"
+              style={{ minHeight: 48, fontSize: 16 }}
+              onClick={() => {
+                setEditandoInscricao(false);
+                setNovo(false);
+                setNovoConjuge(false);
+                setDados(inscricaoExistente.titular);
+                setDadosConjuge(inscricaoExistente.conjuge || pessoaVazia);
+              }}
+            >
+              Voltar à conferência dos dados
+            </button>
+          )}
+
           {erro && (
             <div className="alert error">{erro}</div>
           )}
@@ -784,8 +923,8 @@ export default function Publico() {
             disabled={salvando || buscando}
           >
             {salvando
-              ? 'Enviando inscrição...'
-              : 'Confirmar inscrição'}
+              ? 'Salvando...'
+              : inscricaoExistente ? 'SALVAR ALTERAÇÕES' : 'Confirmar inscrição'}
           </button>
 
           <p className="privacy-note">
@@ -793,6 +932,8 @@ export default function Publico() {
             Em caso de dúvida, procure a organização do encontro.
           </p>
 
+            </>
+          )}
         </form>
       )}
     </section>

@@ -209,6 +209,72 @@ def listar_inscricoes(
     return consulta.order_by(Inscricao.id).all()
 
 
+# CONSULTAR inscrição existente pelo CPF e pela edição atual
+@router.get("/por-cpf/{cpf}")
+def consultar_inscricao_por_cpf(
+    cpf: str,
+    encontro_id: int,
+    db: Session = Depends(get_db)
+):
+    pessoa = db.query(Pessoa).filter(Pessoa.cpf == cpf).first()
+    if not pessoa:
+        raise HTTPException(status_code=404, detail="Pessoa não encontrada")
+
+    encontro = db.query(Encontro).filter(Encontro.id == encontro_id).first()
+    if not encontro:
+        raise HTTPException(status_code=404, detail="Encontro não encontrado")
+
+    # Primeiro procura uma inscrição individual da pessoa.
+    inscricao = db.query(Inscricao).filter(
+        Inscricao.encontro_id == encontro_id,
+        Inscricao.pessoa_id == pessoa.id
+    ).first()
+
+    # Se não houver, procura a inscrição do casal por meio do vínculo ativo.
+    vinculo = db.query(VinculoConjugal).filter(
+        VinculoConjugal.ativo.is_(True),
+        ((VinculoConjugal.pessoa_feminina_id == pessoa.id) |
+         (VinculoConjugal.pessoa_masculina_id == pessoa.id))
+    ).first()
+
+    if not inscricao and vinculo:
+        inscricao = db.query(Inscricao).filter(
+            Inscricao.encontro_id == encontro_id,
+            Inscricao.vinculo_conjugal_id == vinculo.id
+        ).first()
+
+    if not inscricao:
+        raise HTTPException(status_code=404, detail="Não existe inscrição desta pessoa neste encontro")
+
+    titular = pessoa
+    conjuge = None
+    if inscricao.tipo_participacao == "Casal":
+        if not vinculo or vinculo.id != inscricao.vinculo_conjugal_id:
+            vinculo = db.query(VinculoConjugal).filter(
+                VinculoConjugal.id == inscricao.vinculo_conjugal_id
+            ).first()
+        if not vinculo:
+            raise HTTPException(status_code=409, detail="Vínculo conjugal da inscrição não foi encontrado")
+        id_conjuge = (vinculo.pessoa_masculina_id
+                      if vinculo.pessoa_feminina_id == pessoa.id
+                      else vinculo.pessoa_feminina_id)
+        conjuge = db.query(Pessoa).filter(Pessoa.id == id_conjuge).first()
+        if not conjuge:
+            raise HTTPException(status_code=409, detail="Cadastro do cônjuge não foi encontrado")
+
+    equipe = db.query(EquipeEncontro).filter(
+        EquipeEncontro.id == inscricao.equipe_encontro_id
+    ).first()
+
+    return {
+        "inscricao": inscricao,
+        "titular": titular,
+        "conjuge": conjuge,
+        "vinculo": vinculo if inscricao.tipo_participacao == "Casal" else None,
+        "equipe": equipe
+    }
+
+
 # CONSULTAR inscrição por ID
 @router.get("/{inscricao_id}", response_model=InscricaoResponse)
 def buscar_inscricao(
@@ -271,6 +337,31 @@ def atualizar_inscricao(
                 status_code=404,
                 detail="Equipe não encontrada nesta edição"
             )
+
+    if "equipe_encontro_id" in alteracoes:
+        # A inscrição e sua alocação precisam permanecer sincronizadas.
+        consulta_alocacao = db.query(AlocacaoEquipe).join(
+            EquipeEncontro,
+            AlocacaoEquipe.equipe_encontro_id == EquipeEncontro.id
+        ).filter(EquipeEncontro.encontro_id == inscricao.encontro_id)
+
+        if inscricao.tipo_participacao == "Individual":
+            consulta_alocacao = consulta_alocacao.filter(
+                AlocacaoEquipe.pessoa_id == inscricao.pessoa_id
+            )
+        else:
+            consulta_alocacao = consulta_alocacao.filter(
+                AlocacaoEquipe.vinculo_conjugal_id == inscricao.vinculo_conjugal_id
+            )
+
+        alocacoes = consulta_alocacao.all()
+        if not alocacoes:
+            raise HTTPException(
+                status_code=409,
+                detail="A alocação correspondente à inscrição não foi encontrada. A equipe não foi alterada."
+            )
+        for alocacao in alocacoes:
+            alocacao.equipe_encontro_id = alteracoes["equipe_encontro_id"]
 
     for campo, valor in alteracoes.items():
         setattr(inscricao, campo, valor)

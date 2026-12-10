@@ -189,7 +189,7 @@ def listar_vinculos(db: Session = Depends(get_db)):
 
     return [dict(resultado._mapping) for resultado in resultados]
 
-@router.patch("{vinculo_id}/encerrar")
+@router.patch("/{vinculo_id}/encerrar")
 def encerrar_vinculo(
     vinculo_id: int,
     dados: VinculoConjugalEncerrar,
