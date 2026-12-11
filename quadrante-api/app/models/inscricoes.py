@@ -12,7 +12,7 @@ class Inscricao(Base):
     )
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     encontro_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("encontros.id", name="fk_inscricao_encontro"), nullable=False)
-    equipe_encontro_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("equipes_encontro.id", name="fk_inscricao_equipe"), nullable=False)
+    equipe_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("equipes.id", name="fk_inscricao_equipe"), nullable=False)
     tipo_participacao: Mapped[str] = mapped_column(String(20), nullable=False)
     pessoa_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("pessoas.id", name="fk_inscricao_pessoa"), nullable=True)
     vinculo_conjugal_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("vinculos_conjugais.id", name="fk_inscricao_vinculo"), nullable=True)

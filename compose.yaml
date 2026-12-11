@@ -1,6 +1,8 @@
 services:
   db:
     image: postgres:17-alpine
+    ports:
+      - "5433:5432"
     container_name: quadrante-db
     restart: unless-stopped
     env_file:

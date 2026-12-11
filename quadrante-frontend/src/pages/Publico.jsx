@@ -227,9 +227,7 @@ export default function Publico() {
 
   async function carregarEquipes(id) {
     try {
-      const { data } = await api.get('/equipes-encontros/', {
-        params: { encontro_id: id }
-      });
+      const { data } = await api.get('/equipes', { params: { ativas: true } });
 
       setEquipes(data || []);
       setEquipeId('');
@@ -312,7 +310,7 @@ export default function Publico() {
 
         setInscricaoExistente(existente);
         setTipo(existente.inscricao.tipo_participacao);
-        setEquipeId(String(existente.inscricao.equipe_encontro_id));
+        setEquipeId(String(existente.inscricao.equipe_id));
         setPessoa(existente.titular);
         setDados(existente.titular);
         setNovo(false);
@@ -325,7 +323,7 @@ export default function Publico() {
           setNovoConjuge(false);
         }
 
-        const nomeEquipe = existente.equipe?.nome_no_encontro || 'equipe atual';
+        const nomeEquipe = existente.equipe?.nome || 'equipe atual';
         const nomes = existente.conjuge
           ? `${existente.titular.nome_completo} e ${existente.conjuge.nome_completo}`
           : existente.titular.nome_completo;
@@ -516,12 +514,12 @@ export default function Publico() {
 
       if (inscricaoExistente) {
         await api.patch(`/inscricoes/${inscricaoExistente.inscricao.id}`, {
-          equipe_encontro_id: Number(equipeId)
+          equipe_id: Number(equipeId)
         });
       } else {
         await api.post('/inscricoes/', {
           encontro_id: Number(encontro.id),
-          equipe_encontro_id: Number(equipeId),
+          equipe_id: Number(equipeId),
           tipo_participacao: tipo,
           pessoa_id: tipo === 'Individual' ? titular.id : null,
           vinculo_conjugal_id: tipo === 'Casal' ? vinculoId : null
@@ -532,7 +530,7 @@ export default function Publico() {
         atualizada: Boolean(inscricaoExistente),
         encontro: `${encontro.nome} · ${encontro.ano}`,
         participantes: nomeParticipantes,
-        equipe: equipeEscolhida?.nome_no_encontro || 'Equipe selecionada'
+        equipe: equipeEscolhida?.nome || 'Equipe selecionada'
       });
 
       setPessoa(null);
@@ -666,7 +664,7 @@ export default function Publico() {
               <div style={{ background: '#ffffff', border: '1px solid #cbd5cf', borderRadius: 12, padding: 18, textAlign: 'center' }}>
                 <div style={{ fontSize: 16, fontWeight: 700 }}>EQUIPE DA INSCRIÇÃO</div>
                 <div style={{ fontSize: 25, fontWeight: 800, marginTop: 5 }}>
-                  {inscricaoExistente.equipe?.nome_no_encontro || 'Equipe não identificada'}
+                  {inscricaoExistente.equipe?.nome || 'Equipe não identificada'}
                 </div>
               </div>
 
@@ -886,7 +884,7 @@ export default function Publico() {
                   key={item.id}
                   value={item.id}
                 >
-                  {item.nome_no_encontro}
+                  {item.nome}
                 </option>
               ))}
             </select>

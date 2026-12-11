@@ -1,8 +1,8 @@
-"""estrutura inicial do quadrante
+"""estrutura inicial simplificada
 
-Revision ID: 2596fe607c39
+Revision ID: 3dea3f0ff701
 Revises: 
-Create Date: 2026-12-08 19:36:33.449649
+Create Date: 2026-12-11 16:38:12.545100
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = '2596fe607c39'
+revision: str = '3dea3f0ff701'
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -55,18 +55,6 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('cpf')
     )
-    op.create_table('equipes_encontro',
-    sa.Column('id', sa.BigInteger(), sa.Identity(always=True), nullable=False),
-    sa.Column('encontro_id', sa.BigInteger(), nullable=False),
-    sa.Column('equipe_id', sa.BigInteger(), nullable=False),
-    sa.Column('nome_no_encontro', sa.String(length=100), nullable=False),
-    sa.Column('created_at', sa.DateTime(), server_default=sa.text('CURRENT_TIMESTAMP'), nullable=True),
-    sa.Column('updated_at', sa.DateTime(), server_default=sa.text('CURRENT_TIMESTAMP'), nullable=True),
-    sa.ForeignKeyConstraint(['encontro_id'], ['encontros.id'], name='fk_equipe_encontro'),
-    sa.ForeignKeyConstraint(['equipe_id'], ['equipes.id'], name='fk_encontro_equipe'),
-    sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('encontro_id', 'equipe_id', name='uq_encontro_equipe')
-    )
     op.create_table('vinculos_conjugais',
     sa.Column('id', sa.BigInteger(), sa.Identity(always=True), nullable=False),
     sa.Column('pessoa_feminina_id', sa.BigInteger(), nullable=False),
@@ -86,38 +74,42 @@ def upgrade() -> None:
     op.create_index('uq_vinculo_masculino_ativo', 'vinculos_conjugais', ['pessoa_masculina_id'], unique=True, postgresql_where=sa.text('ativo = true'))
     op.create_table('alocacoes_equipes',
     sa.Column('id', sa.BigInteger(), sa.Identity(always=True), nullable=False),
-    sa.Column('equipe_encontro_id', sa.BigInteger(), nullable=False),
+    sa.Column('encontro_id', sa.BigInteger(), nullable=False),
+    sa.Column('equipe_id', sa.BigInteger(), nullable=False),
     sa.Column('tipo_alocacao', sa.String(length=20), nullable=False),
     sa.Column('pessoa_id', sa.BigInteger(), nullable=True),
     sa.Column('vinculo_conjugal_id', sa.BigInteger(), nullable=True),
     sa.Column('created_at', sa.DateTime(), server_default=sa.text('CURRENT_TIMESTAMP'), nullable=True),
     sa.Column('updated_at', sa.DateTime(), server_default=sa.text('CURRENT_TIMESTAMP'), nullable=True),
     sa.CheckConstraint("(tipo_alocacao = 'Individual' AND pessoa_id IS NOT NULL AND vinculo_conjugal_id IS NULL) OR (tipo_alocacao = 'Casal' AND vinculo_conjugal_id IS NOT NULL AND pessoa_id IS NULL)", name='chk_tipo_alocacao'),
-    sa.ForeignKeyConstraint(['equipe_encontro_id'], ['equipes_encontro.id'], name='fk_alocacao_equipe'),
+    sa.ForeignKeyConstraint(['encontro_id'], ['encontros.id'], name='fk_alocacao_encontro'),
+    sa.ForeignKeyConstraint(['equipe_id'], ['equipes.id'], name='fk_alocacao_equipe'),
     sa.ForeignKeyConstraint(['pessoa_id'], ['pessoas.id'], name='fk_alocacao_pessoa'),
     sa.ForeignKeyConstraint(['vinculo_conjugal_id'], ['vinculos_conjugais.id'], name='fk_alocacao_vinculo'),
     sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('equipe_encontro_id', 'pessoa_id', name='uq_alocacao_pessoa'),
-    sa.UniqueConstraint('equipe_encontro_id', 'vinculo_conjugal_id', name='uq_alocacao_casal')
+    sa.UniqueConstraint('encontro_id', 'equipe_id', 'pessoa_id', name='uq_alocacao_pessoa'),
+    sa.UniqueConstraint('encontro_id', 'equipe_id', 'vinculo_conjugal_id', name='uq_alocacao_casal')
     )
     op.create_table('coordenacoes_equipes',
     sa.Column('id', sa.BigInteger(), sa.Identity(always=True), nullable=False),
-    sa.Column('equipe_encontro_id', sa.BigInteger(), nullable=False),
+    sa.Column('encontro_id', sa.BigInteger(), nullable=False),
+    sa.Column('equipe_id', sa.BigInteger(), nullable=False),
     sa.Column('pessoa_id', sa.BigInteger(), nullable=True),
     sa.Column('vinculo_conjugal_id', sa.BigInteger(), nullable=True),
     sa.Column('created_at', sa.DateTime(), server_default=sa.text('CURRENT_TIMESTAMP'), nullable=True),
     sa.Column('updated_at', sa.DateTime(), server_default=sa.text('CURRENT_TIMESTAMP'), nullable=True),
     sa.CheckConstraint('(pessoa_id IS NOT NULL AND vinculo_conjugal_id IS NULL) OR (pessoa_id IS NULL AND vinculo_conjugal_id IS NOT NULL)', name='chk_coordenacao_tipo'),
-    sa.ForeignKeyConstraint(['equipe_encontro_id'], ['equipes_encontro.id'], name='fk_coordenacao_equipe'),
+    sa.ForeignKeyConstraint(['encontro_id'], ['encontros.id'], name='fk_coordenacao_encontro'),
+    sa.ForeignKeyConstraint(['equipe_id'], ['equipes.id'], name='fk_coordenacao_equipe'),
     sa.ForeignKeyConstraint(['pessoa_id'], ['pessoas.id'], name='fk_coordenacao_pessoa'),
     sa.ForeignKeyConstraint(['vinculo_conjugal_id'], ['vinculos_conjugais.id'], name='fk_coordenacao_vinculo'),
     sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('equipe_encontro_id', name='uq_coordenacao_equipe')
+    sa.UniqueConstraint('encontro_id', 'equipe_id', name='uq_coordenacao_encontro_equipe')
     )
     op.create_table('inscricoes',
     sa.Column('id', sa.BigInteger(), sa.Identity(always=True), nullable=False),
     sa.Column('encontro_id', sa.BigInteger(), nullable=False),
-    sa.Column('equipe_encontro_id', sa.BigInteger(), nullable=False),
+    sa.Column('equipe_id', sa.BigInteger(), nullable=False),
     sa.Column('tipo_participacao', sa.String(length=20), nullable=False),
     sa.Column('pessoa_id', sa.BigInteger(), nullable=True),
     sa.Column('vinculo_conjugal_id', sa.BigInteger(), nullable=True),
@@ -125,7 +117,7 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(), server_default=sa.text('CURRENT_TIMESTAMP'), nullable=True),
     sa.CheckConstraint("(tipo_participacao = 'Individual' AND pessoa_id IS NOT NULL AND vinculo_conjugal_id IS NULL) OR (tipo_participacao = 'Casal' AND vinculo_conjugal_id IS NOT NULL AND pessoa_id IS NULL)", name='chk_tipo_participacao'),
     sa.ForeignKeyConstraint(['encontro_id'], ['encontros.id'], name='fk_inscricao_encontro'),
-    sa.ForeignKeyConstraint(['equipe_encontro_id'], ['equipes_encontro.id'], name='fk_inscricao_equipe'),
+    sa.ForeignKeyConstraint(['equipe_id'], ['equipes.id'], name='fk_inscricao_equipe'),
     sa.ForeignKeyConstraint(['pessoa_id'], ['pessoas.id'], name='fk_inscricao_pessoa'),
     sa.ForeignKeyConstraint(['vinculo_conjugal_id'], ['vinculos_conjugais.id'], name='fk_inscricao_vinculo'),
     sa.PrimaryKeyConstraint('id'),
@@ -144,7 +136,6 @@ def downgrade() -> None:
     op.drop_index('uq_vinculo_masculino_ativo', table_name='vinculos_conjugais', postgresql_where=sa.text('ativo = true'))
     op.drop_index('uq_vinculo_feminino_ativo', table_name='vinculos_conjugais', postgresql_where=sa.text('ativo = true'))
     op.drop_table('vinculos_conjugais')
-    op.drop_table('equipes_encontro')
     op.drop_table('pessoas')
     op.drop_index('uq_equipes_nome', table_name='equipes')
     op.drop_table('equipes')
